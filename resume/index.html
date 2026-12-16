@@ -51,6 +51,10 @@ h2{font-size:13px;color:var(--hint);font-weight:600;margin:18px 4px 8px}
 .back{background:none;border:0;color:var(--link);font:inherit;padding:4px;margin-bottom:6px;cursor:pointer}
 .note{font-size:12px;color:var(--hint);text-align:center;margin-top:20px}
 .empty{padding:30px;text-align:center;color:var(--hint)}
+.badge{display:inline-block;font-size:11px;padding:1px 7px;border-radius:10px;margin-left:6px;vertical-align:2px;font-weight:600}
+.b-retired{background:#f5e6c8;color:#8a5a00}
+.b-rehired{background:#d8ecff;color:#1c5fa8}
+.unit.special{border:1.5px solid var(--acc)}
 </style>
 </head>
 <body>
@@ -71,90 +75,34 @@ if (tg) { tg.ready(); tg.expand(); }
 const BOT = 'TzuYang_Claude_bot';
 const APP = 'resume';
 
-// ===== 假資料產生器（固定種子，每次產生的資料都一樣）=====
-let seed = 20261217;
-const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
-const pick = a => a[Math.floor(rnd() * a.length)];
-const SUR = '陳林黃張李王吳劉蔡楊許鄭謝郭洪曾邱廖賴周徐蘇葉莊呂江何蕭羅高簡'.split('');
-const GIV = '志明,雅婷,家豪,怡君,俊傑,淑芬,建宏,美玲,宗翰,佳穎,冠宇,欣怡,承恩,詩涵,柏翰,心怡,彥廷,婉婷,哲維,思妤,育誠,佩珊,文傑,惠如,子晴,振宇,靜宜,國華,秀蘭,信宏'.split(',');
-const UNI = ['國立臺灣師範大學','國立臺灣科技大學','國立政治大學','國立中央大學','國立臺北科技大學','國立高雄師範大學','國立彰化師範大學','國立清華大學','國立成功大學','國立臺北教育大學','私立中原大學','私立輔仁大學'];
-const COLORS = ['#e8590c','#1c7ed6','#2f9e44','#ae3ec9','#f08c00','#0c8599','#c2255c','#5c7cfa'];
-const usedNames = new Set();
-const name = () => { let n; do { n = pick(SUR) + pick(GIV); } while (usedNames.has(n)); usedNames.add(n); return n; };
-
-const people = [];
-const units = [];
-let pid = 0;
-function person(unit, title, opt = {}) {
-  const n = name();
-  const deg = opt.deg || pick(['碩士','碩士','學士','博士']);
-  const field = opt.field || pick(['教育','管理','工程','文學']);
-  const p = {
-    id: ++pid, name: n, title, unit: unit.id, color: pick(COLORS),
-    edu: [`${pick(UNI)} ${field}${deg === '博士' ? '研究所 博士' : deg === '碩士' ? '研究所 碩士' : '學系 學士'}`],
-    exp: opt.exp || [`${pick(['新北市','桃園市','臺中市','臺北市'])}${pick(['立','私立'])}${pick(['光華','育英','明德','新民','建國'])}高中 教師`, `本校 服務 ${1 + Math.floor(rnd() * 25)} 年`],
-    subj: opt.subj || [], cert: opt.cert || [],
-    ext: 200 + pid, email: `t${String(pid).padStart(3, '0')}@example.edu.tw`
-  };
-  if (deg !== '學士' && rnd() > 0.5) p.edu.push(`${pick(UNI)} ${field}學系 學士`);
-  people.push(p); return p;
-}
-function unit(id, name, group, build) { const u = { id, name, group }; units.push(u); build(u); }
-
-// 董事會
-unit('board', '董事會', '董事會', u => {
-  person(u, '董事長', { exp: ['○○企業 董事長', '本校董事會 董事長'], field: '管理' });
-  ['常務董事', '董事', '董事', '董事', '董事', '董事', '董事'].forEach(t =>
-    person(u, t, { exp: [pick(['○○科技 總經理', '○○律師事務所 律師', '○○會計師事務所 會計師', '退休校長', '○○醫院 院長', '社區發展協會 理事長']), `本校董事會 ${t}`] }));
-  person(u, '監察人', { exp: ['○○會計師事務所 會計師'], field: '管理' });
-});
-
-// 行政處室
-const OFFICES = [
-  ['principal', '校長室', [['校長', { deg: '博士', field: '教育' }], ['秘書']]],
-  ['academic', '教務處', [['教務主任'], ['教學組長'], ['註冊組長'], ['設備組長'], ['實研組長']]],
-  ['student', '學務處', [['學務主任'], ['訓育組長'], ['生輔組長'], ['衛生組長'], ['體育組長'], ['教官']]],
-  ['general', '總務處', [['總務主任'], ['事務組長'], ['文書組長'], ['出納組長']]],
-  ['counsel', '輔導室', [['輔導主任', { field: '教育' }], ['輔導組長'], ['專任輔導教師'], ['特教組長']]],
-  ['practice', '實習處', [['實習主任', { field: '工程' }], ['實習組長'], ['就業輔導組長'], ['建教合作組長']]],
-  ['library', '圖書館', [['圖書館主任'], ['資訊組長'], ['讀者服務組長']]],
-  ['hr', '人事室', [['人事主任', { field: '管理' }], ['人事助理']]],
-  ['account', '會計室', [['會計主任', { field: '管理' }], ['會計助理']]],
-];
-OFFICES.forEach(([id, n, roles]) => unit(id, n, '行政處室', u => roles.forEach(([t, o]) => person(u, t, o))));
-
-// 科別
-const DEPTS = [
-  ['info', '資訊科', ['程式設計', '網頁設計', '資料庫應用', '電腦網路'], ['網頁設計乙級', '電腦軟體應用乙級']],
-  ['elec', '電機科', ['基本電學', '電工機械', '可程式控制', '電工實習'], ['室內配線乙級', '工業配線乙級']],
-  ['mech', '機械科', ['機械製造', '機件原理', '電腦輔助製圖', 'CNC實習'], ['車床乙級', '電腦輔助立體製圖乙級']],
-  ['auto', '汽車科', ['引擎原理', '汽車電學', '底盤實習', '機器腳踏車修護'], ['汽車修護乙級']],
-  ['food', '餐飲管理科', ['餐飲概論', '中餐烹調', '西餐烹調', '烘焙實務'], ['中餐烹調乙級', '烘焙食品乙級']],
-  ['tour', '觀光事業科', ['觀光概論', '導覽解說', '旅館實務', '觀光英語'], ['導遊人員執照', '領隊人員執照']],
-  ['beauty', '美容科', ['美容技術', '美髮實務', '色彩概論', '整體造型'], ['美容乙級', '美髮乙級']],
-  ['child', '幼兒保育科', ['幼兒教保概論', '幼兒發展', '教保實務', '幼兒健康照護'], ['保母人員丙級']],
-  ['general_ed', '普通科', ['國文', '英文', '數學', '物理', '化學', '歷史', '地理', '公民'], []],
-  ['pe_art', '體育暨藝能科', ['體育', '音樂', '美術', '健康與護理', '全民國防'], []],
-];
-DEPTS.forEach(([id, n, subj, cert]) => unit(id, n, '科別', u => {
-  const field = { info: '資訊工程', elec: '電機工程', mech: '機械工程', auto: '車輛工程', food: '餐旅管理', tour: '觀光管理', beauty: '化妝品應用', child: '幼兒教育' }[id] || '教育';
-  person(u, '科主任', { subj: [subj[0], subj[1]], cert, field });
-  const count = id === 'general_ed' ? 10 : 5;
-  for (let i = 0; i < count; i++) {
-    const s = id === 'general_ed' ? [subj[i % subj.length]] : [pick(subj), pick(subj)].filter((v, j, a) => a.indexOf(v) === j);
-    person(u, i === count - 1 && rnd() > 0.5 ? '代理教師' : '專任教師', { subj: s, cert: cert.length && rnd() > 0.3 ? [pick(cert)] : [], field });
-  }
-}));
-
-// ===== 畫面 =====
 const app = document.getElementById('app');
 const q = document.getElementById('q');
-const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const av = (p, big) => `<div class="av${big ? ' big' : ''}" style="background:${p.color}">${esc(p.name[0])}</div>`;
-const row = p => `<div class="row" data-p="${p.id}">${av(p)}<div class="t"><b>${esc(p.name)}</b><small>${esc(units.find(u => u.id === p.unit).name)}・${esc(p.title)}${p.subj.length ? '・' + esc(p.subj.join('、')) : ''}</small></div></div>`;
+let units = [], people = [];
+
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const STATUS = { retired: '榮退教師', rehired: '兼任教師（退休返聘）' };
+
+// 年資：從到職日算到今天；已退休則算到退休日
+function seniority(p) {
+  if (!p.hireDate) return '';
+  const [y, m, d] = p.hireDate.split('-').map(Number);
+  const end = p.status === 'retired' && p.statusDate ? new Date(...p.statusDate.split('-').map((v, i) => i === 1 ? v - 1 : +v)) : new Date();
+  let months = (end.getFullYear() - y) * 12 + (end.getMonth() + 1 - m) - (end.getDate() < d ? 1 : 0);
+  if (months < 0) return '';
+  const Y = Math.floor(months / 12), M = months % 12;
+  return (Y ? Y + ' 年' : '') + (M ? (Y ? ' ' : '') + M + ' 個月' : '') || '未滿 1 個月';
+}
+const unitName = p => (units.find(u => u.id === p.unit) || {}).name || '';
+const badge = p => p.status === 'retired' ? '<span class="badge b-retired">榮退</span>' : p.status === 'rehired' ? '<span class="badge b-rehired">兼任</span>' : '';
+const av = (p, big) => `<div class="av${big ? ' big' : ''}" style="background:${esc(p.color || '#888')}">${esc((p.name || '?')[0])}</div>`;
+const row = p => `<div class="row" data-p="${p.id}">${av(p)}<div class="t"><b>${esc(p.name)}${badge(p)}</b><small>${esc(unitName(p))}・${esc(p.title)}${p.subj && p.subj.length ? '・' + esc(p.subj.join('、')) : ''}</small></div></div>`;
+
+const visible = () => people.filter(p => p.status !== 'left');
+const inUnit = id => people.filter(p => p.unit === id && (p.status || 'active') === 'active');
+const byStatus = s => people.filter(p => p.status === s);
 
 const stack = [];
-function go(view, push = true) { if (push) stack.push(view); render(view); }
+function go(view) { stack.push(view); render(view); }
 function back() { stack.pop(); render(stack[stack.length - 1] || { v: 'home' }); }
 
 function render(view) {
@@ -162,33 +110,47 @@ function render(view) {
   if (tg) stack.length > 1 ? tg.BackButton.show() : tg.BackButton.hide();
   const backBtn = stack.length > 1 && !tg ? '<button class="back" id="bk">‹ 返回</button>' : '';
   if (view.v === 'home') {
+    const special = [['rehired', '兼任教師', '退休返聘'], ['retired', '榮退教師', '感謝付出']]
+      .filter(([s]) => byStatus(s).length)
+      .map(([s, n, sub]) => `<button class="unit special" data-s="${s}"><b>${n}</b><span>${sub}・${byStatus(s).length} 位</span></button>`).join('');
     app.innerHTML = ['董事會', '行政處室', '科別'].map(g => `<h2>${g}</h2><div class="grid">${units.filter(u => u.group === g).map(u =>
-      `<button class="unit" data-u="${u.id}"><b>${esc(u.name)}</b><span>${people.filter(p => p.unit === u.id).length} 位</span></button>`).join('')}</div>`).join('');
+      `<button class="unit" data-u="${esc(u.id)}"><b>${esc(u.name)}</b><span>${inUnit(u.id).length} 位</span></button>`).join('')}</div>`).join('')
+      + (special ? `<h2>兼任與榮退</h2><div class="grid">${special}</div>` : '');
   } else if (view.v === 'unit') {
     const u = units.find(x => x.id === view.id);
-    app.innerHTML = `${backBtn}<h2>${esc(u.group)} › ${esc(u.name)}</h2><div class="list">${people.filter(p => p.unit === u.id).map(row).join('')}</div>`;
+    const list = inUnit(u.id);
+    app.innerHTML = `${backBtn}<h2>${esc(u.group)} › ${esc(u.name)}</h2>` + (list.length ? `<div class="list">${list.map(row).join('')}</div>` : '<div class="empty">目前沒有人員</div>');
+  } else if (view.v === 'status') {
+    app.innerHTML = `${backBtn}<h2>${STATUS[view.s]}</h2><div class="list">${byStatus(view.s).map(row).join('')}</div>`;
   } else if (view.v === 'search') {
     const k = view.k.trim();
-    const res = people.filter(p => [p.name, p.title, units.find(u => u.id === p.unit).name, ...p.subj, ...p.cert].join(' ').includes(k));
+    const res = visible().filter(p => [p.name, p.title, unitName(p), STATUS[p.status] || '', ...(p.subj || []), ...(p.cert || [])].join(' ').includes(k));
     app.innerHTML = `<h2>搜尋「${esc(k)}」：${res.length} 筆</h2>` + (res.length ? `<div class="list">${res.map(row).join('')}</div>` : '<div class="empty">找不到符合的人員</div>');
   } else if (view.v === 'person') {
-    const p = people.find(x => x.id === view.id);
+    const p = visible().find(x => x.id === view.id);
     if (!p) { stack.length = 0; return go({ v: 'home' }); }
-    const u = units.find(x => x.id === p.unit);
-    const sec = (t, a) => a.length ? `<div class="card"><h4>${t}</h4><ul>${a.map(x => `<li>${x}</li>`).join('')}</ul></div>` : '';
+    const sec = (t, a) => a && a.length ? `<div class="card"><h4>${t}</h4><ul>${a.map(x => `<li>${x}</li>`).join('')}</ul></div>` : '';
+    const sen = seniority(p);
+    const svc = [];
+    if (p.hireDate) svc.push(`<em>到職日</em>${esc(p.hireDate)}`);
+    if (sen) svc.push(`<em>${p.status === 'retired' ? '服務年資' : '本校年資'}</em>${sen}`);
+    if (p.status === 'retired' && p.statusDate) svc.push(`<em>榮退日</em>${esc(p.statusDate)}`);
+    if (p.status === 'rehired' && p.statusDate) svc.push(`<em>返聘日</em>${esc(p.statusDate)}`);
     app.innerHTML = `${backBtn}
-      <div class="card head">${av(p, true)}<h3>${esc(p.name)}</h3><p>${esc(u.name)}・${esc(p.title)}</p>
-      ${p.subj.length ? `<div class="tags">${p.subj.map(s => `<span class="tag">${esc(s)}</span>`).join('')}</div>` : ''}</div>
-      ${sec('學歷', p.edu.map(esc))}
-      ${sec('經歷', p.exp.map(esc))}
-      ${sec('專業證照', p.cert.map(esc))}
-      ${sec('聯絡方式', [`<em>分機</em>${p.ext}`, `<em>信箱</em>${esc(p.email)}`])}
+      <div class="card head">${av(p, true)}<h3>${esc(p.name)}</h3><p>${esc(unitName(p))}・${esc(p.title)}</p>
+      ${p.status && p.status !== 'active' ? `<div class="tags"><span class="tag">${STATUS[p.status]}</span></div>` : ''}
+      ${p.subj && p.subj.length ? `<div class="tags">${p.subj.map(s => `<span class="tag">${esc(s)}</span>`).join('')}</div>` : ''}</div>
+      ${sec('服務', svc)}
+      ${sec('學歷', (p.edu || []).map(esc))}
+      ${sec('經歷', (p.exp || []).map(esc))}
+      ${sec('專業證照', (p.cert || []).map(esc))}
+      ${p.status === 'retired' ? '' : sec('聯絡方式', [p.ext ? `<em>分機</em>${esc(p.ext)}` : '', p.email ? `<em>信箱</em>${esc(p.email)}` : ''].filter(Boolean))}
       <button class="btn" id="share">分享這位老師的簡歷</button>`;
   }
 }
 
 app.addEventListener('click', e => {
-  const t = e.target.closest('[data-u],[data-p],#bk,#share');
+  const t = e.target.closest('[data-u],[data-p],[data-s],#bk,#share');
   if (!t) return;
   if (t.id === 'bk') return back();
   if (t.id === 'share') {
@@ -200,6 +162,7 @@ app.addEventListener('click', e => {
   }
   if (tg && tg.HapticFeedback) tg.HapticFeedback.selectionChanged();
   if (t.dataset.u) go({ v: 'unit', id: t.dataset.u });
+  else if (t.dataset.s) go({ v: 'status', s: t.dataset.s });
   else go({ v: 'person', id: +t.dataset.p });
 });
 
@@ -212,15 +175,18 @@ q.addEventListener('input', () => {
     if (k) go({ v: 'search', k }); else render(stack[stack.length - 1] || { v: 'home' });
   }, 200);
 });
-
 if (tg) tg.BackButton.onClick(back);
 
-// ===== 從連結參數直接開某個人或某個單位：?startapp=p_12 或 u_info =====
-stack.push({ v: 'home' });
-const sp = (tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param) || new URLSearchParams(location.search).get('startapp') || '';
-if (sp.startsWith('p_')) go({ v: 'person', id: +sp.slice(2) });
-else if (sp.startsWith('u_') && units.some(u => u.id === sp.slice(2))) go({ v: 'unit', id: sp.slice(2) });
-else render({ v: 'home' });
+app.innerHTML = '<div class="empty">載入中…</div>';
+fetch('data.json?v=' + Date.now()).then(r => r.json()).then(d => {
+  units = d.units; people = d.people;
+  if (d.school) document.getElementById('school').textContent = d.school;
+  stack.push({ v: 'home' });
+  const sp = (tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param) || new URLSearchParams(location.search).get('startapp') || '';
+  if (sp.startsWith('p_')) go({ v: 'person', id: +sp.slice(2) });
+  else if (sp.startsWith('u_') && units.some(u => u.id === sp.slice(2))) go({ v: 'unit', id: sp.slice(2) });
+  else render({ v: 'home' });
+}).catch(() => { app.innerHTML = '<div class="empty">資料載入失敗，請稍後再試</div>'; });
 }
 </script>
 </body>

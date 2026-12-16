@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>簡歷冊管理</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{
+  --bg:var(--tg-theme-bg-color,#fff);
+  --bg2:var(--tg-theme-secondary-bg-color,#f2f3f5);
+  --ink:var(--tg-theme-text-color,#111);
+  --hint:var(--tg-theme-hint-color,#8a8f98);
+  --acc:var(--tg-theme-button-color,#2481cc);
+  --acc-ink:var(--tg-theme-button-text-color,#fff);
+  --link:var(--tg-theme-link-color,#2481cc);
+  --red:#e03131;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,system-ui,"PingFang TC","Noto Sans TC",sans-serif;background:var(--bg2);color:var(--ink);font-size:16px;line-height:1.5;-webkit-tap-highlight-color:transparent}
+header{background:#343a40;color:#fff;padding:16px}
+header h1{font-size:20px}
+header p{font-size:13px;opacity:.8}
+main{padding:12px 12px 60px;max-width:720px;margin:0 auto}
+h2{font-size:13px;color:var(--hint);font-weight:600;margin:16px 4px 8px}
+.bar{display:flex;gap:8px;flex-wrap:wrap}
+.bar>*{flex:1 1 140px}
+input,select,textarea{width:100%;padding:10px 12px;border:1px solid rgba(128,128,128,.3);border-radius:10px;font:inherit;font-size:16px;background:var(--bg);color:var(--ink)}
+textarea{min-height:80px;resize:vertical}
+label{display:block;font-size:13px;color:var(--hint);margin:12px 2px 4px}
+.list{background:var(--bg);border-radius:12px;overflow:hidden;margin-top:10px}
+.row{display:flex;align-items:center;gap:10px;padding:11px 14px;border-bottom:1px solid var(--bg2);cursor:pointer}
+.row:last-child{border-bottom:0}
+.row .t{flex:1;min-width:0}
+.row small{color:var(--hint);font-size:13px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.st{font-size:11px;padding:2px 8px;border-radius:10px;font-weight:600;flex:none}
+.s-active{background:#d3f9d8;color:#2b8a3e}.s-rehired{background:#d8ecff;color:#1c5fa8}.s-retired{background:#f5e6c8;color:#8a5a00}.s-left{background:#e9ecef;color:#868e96}
+.card{background:var(--bg);border-radius:12px;padding:14px 16px;margin-top:10px}
+.btn{display:block;width:100%;padding:13px;border:0;border-radius:10px;background:var(--acc);color:var(--acc-ink);font:inherit;font-weight:600;margin-top:10px;cursor:pointer}
+.btn.ghost{background:var(--bg);color:var(--link)}
+.btn.danger{background:var(--bg);color:var(--red)}
+.btn:disabled{opacity:.5}
+.calc{margin-top:6px;font-size:14px;color:var(--acc);font-weight:600}
+.msg{padding:10px 14px;border-radius:10px;margin-top:10px;font-size:14px}
+.msg.ok{background:#d3f9d8;color:#2b8a3e}.msg.err{background:#ffe3e3;color:#c92a2a}.msg.info{background:#e7f5ff;color:#1864ab}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 10px}
+.hint{font-size:12px;color:var(--hint);margin-top:4px}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;padding:20px;z-index:9}
+.modal.on{display:flex}
+.modal .card{max-width:360px;width:100%}
+a{color:var(--link)}
+</style>
+</head>
+<body>
+<header>
+  <h1>簡歷冊管理</h1>
+  <p id="sub">新增、修改人員資料與狀態</p>
+</header>
+<main id="app"></main>
+
+<div class="modal" id="modal"><div class="card"><p id="mtext"></p><button class="btn danger" id="mok">確定</button><button class="btn ghost" id="mno">取消</button></div></div>
+
+<script>
+{
+const tg = window.Telegram && window.Telegram.WebApp;
+if (tg) { tg.ready(); tg.expand(); }
+
+// ===== 設定 =====
+const OWNER = 'yeziyang333-glitch', REPO = 'web', PATH = 'resume/data.json', BRANCH = 'main';
+const API = `https://api.github.com/repos/${OWNER}/${REPO}/contents/${PATH}`;
+const COLORS = ['#e8590c','#1c7ed6','#2f9e44','#ae3ec9','#f08c00','#0c8599','#c2255c','#5c7cfa'];
+const STATUS = { active: '在職', rehired: '退休返聘（兼任）', retired: '退休（榮退）', left: '離職' };
+const STATUS_DATE = { rehired: '返聘日期', retired: '退休日期', left: '離職日期' };
+
+const app = document.getElementById('app');
+const store = { get: k => { try { return localStorage.getItem(k) || ''; } catch { return ''; } }, set: (k, v) => { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch {} } };
+let token = store.get('gh_token');
+let data = null, sha = null;
+let filter = { k: '', s: 'all', u: 'all' };
+let editing = null;
+
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const b64e = s => { let bin = ''; new TextEncoder().encode(s).forEach(x => bin += String.fromCharCode(x)); return btoa(bin); };
+const b64d = s => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\n/g, '')), c => c.charCodeAt(0)));
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const split = s => s.split(/[,，、\n]/).map(x => x.trim()).filter(Boolean);
+const lines = s => s.split('\n').map(x => x.trim()).filter(Boolean);
+
+function seniority(hire, end) {
+  if (!hire) return '';
+  const [y, m, d] = hire.split('-').map(Number);
+  const e = end ? new Date(...end.split('-').map((v, i) => i === 1 ? v - 1 : +v)) : new Date();
+  const months = (e.getFullYear() - y) * 12 + (e.getMonth() + 1 - m) - (e.getDate() < d ? 1 : 0);
+  if (months < 0) return '到職日在未來';
+  const Y = Math.floor(months / 12), M = months % 12;
+  return (Y ? Y + ' 年' : '') + (M ? (Y ? ' ' : '') + M + ' 個月' : '') || '未滿 1 個月';
+}
+
+function confirmBox(text) {
+  return new Promise(res => {
+    const m = document.getElementById('modal');
+    document.getElementById('mtext').textContent = text;
+    m.classList.add('on');
+    const done = v => { m.classList.remove('on'); document.getElementById('mok').onclick = document.getElementById('mno').onclick = null; res(v); };
+    document.getElementById('mok').onclick = () => done(true);
+    document.getElementById('mno').onclick = () => done(false);
+  });
+}
+
+// ===== GitHub 讀寫 =====
+async function load() {
+  app.innerHTML = '<div class="msg info">載入資料中…</div>';
+  try {
+    if (token) {
+      const r = await fetch(API + '?ref=' + BRANCH, { headers: { Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json' } });
+      if (r.status === 401) { token = ''; store.set('gh_token', ''); return renderSetup('權杖無效或已過期，請重新輸入。'); }
+      if (!r.ok) throw new Error('GitHub 回應 ' + r.status);
+      const j = await r.json();
+      sha = j.sha; data = JSON.parse(b64d(j.content));
+    } else {
+      data = await (await fetch('data.json?v=' + Date.now())).json();
+    }
+    renderList();
+  } catch (e) { app.innerHTML = `<div class="msg err">載入失敗：${esc(e.message)}</div><button class="btn ghost" id="retry">重試</button>`; document.getElementById('retry').onclick = load; }
+}
+
+async function save(message) {
+  if (!token) { renderSetup('要儲存變更，請先設定 GitHub 權杖。'); return false; }
+  const body = { message, content: b64e(JSON.stringify(data, null, 1)), sha, branch: BRANCH };
+  const r = await fetch(API, { method: 'PUT', headers: { Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json' }, body: JSON.stringify(body) });
+  if (r.status === 409 || r.status === 422) throw new Error('資料已被其他人更新，請重新載入後再改一次。');
+  if (r.status === 401 || r.status === 403) throw new Error('權杖沒有寫入權限，請確認權杖設定。');
+  if (!r.ok) throw new Error('GitHub 回應 ' + r.status);
+  sha = (await r.json()).content.sha;
+  return true;
+}
+
+// ===== 權杖設定 =====
+function renderSetup(note) {
+  setBack(!!data);
+  app.innerHTML = `
+    ${note ? `<div class="msg err">${esc(note)}</div>` : ''}
+    <div class="card">
+      <b>設定 GitHub 權杖</b>
+      <p class="hint" style="font-size:14px;margin-top:6px">管理頁靠 GitHub 權杖把修改存回 repo。權杖只會存在這支手機的瀏覽器裡。</p>
+      <ol class="hint" style="font-size:14px;margin:8px 0 0 18px">
+        <li>到 GitHub → Settings → Developer settings → Fine-grained tokens → Generate new token</li>
+        <li>Repository access 選 Only select repositories → <b>${REPO}</b></li>
+        <li>Permissions → Contents 設為 <b>Read and write</b></li>
+        <li>產生後複製貼到下面</li>
+      </ol>
+      <label>權杖</label><input id="tk" type="password" autocomplete="off" placeholder="github_pat_…">
+      <button class="btn" id="tksave">儲存並載入</button>
+      ${data ? '<button class="btn ghost" id="tkskip">先不設定（只能瀏覽）</button>' : '<button class="btn ghost" id="tkskip">先不設定，只瀏覽資料</button>'}
+      ${token ? '<button class="btn danger" id="tkclear">清除已存的權杖</button>' : ''}
+    </div>`;
+  document.getElementById('tksave').onclick = () => { const v = document.getElementById('tk').value.trim(); if (!v) return; token = v; store.set('gh_token', v); load(); };
+  document.getElementById('tkskip').onclick = () => data ? renderList() : load();
+  const c = document.getElementById('tkclear'); if (c) c.onclick = () => { token = ''; store.set('gh_token', ''); renderSetup(); };
+}
+
+// ===== 列表 =====
+function setBack(on, fn) {
+  if (!tg) return;
+  tg.BackButton.offClick(backHandler);
+  backFn = fn || renderList;
+  if (on) { tg.BackButton.show(); tg.BackButton.onClick(backHandler); } else tg.BackButton.hide();
+}
+let backFn = null;
+const backHandler = () => backFn && backFn();
+
+function renderList(msg) {
+  editing = null;
+  setBack(false);
+  const units = data.units;
+  const uname = id => (units.find(u => u.id === id) || {}).name || id;
+  const cnt = s => data.people.filter(p => (p.status || 'active') === s).length;
+  const list = data.people.filter(p =>
+    (filter.s === 'all' || (p.status || 'active') === filter.s) &&
+    (filter.u === 'all' || p.unit === filter.u) &&
+    (!filter.k || [p.name, p.title, uname(p.unit)].join(' ').includes(filter.k)));
+  app.innerHTML = `
+    ${msg || ''}
+    ${!token ? '<div class="msg info">目前是唯讀模式。<a href="#" id="setup">設定 GitHub 權杖</a>後才能儲存。</div>' : ''}
+    <button class="btn" id="add">＋ 新增人員</button>
+    <h2>人員（${list.length} / ${data.people.length}）</h2>
+    <div class="bar">
+      <input id="fk" type="search" placeholder="搜尋姓名、職稱" value="${esc(filter.k)}">
+      <select id="fs">
+        <option value="all">全部狀態</option>
+        ${Object.entries(STATUS).map(([k, v]) => `<option value="${k}"${filter.s === k ? ' selected' : ''}>${v}（${cnt(k)}）</option>`).join('')}
+      </select>
+      <select id="fu">
+        <option value="all">全部單位</option>
+        ${units.map(u => `<option value="${esc(u.id)}"${filter.u === u.id ? ' selected' : ''}>${esc(u.name)}</option>`).join('')}
+      </select>
+    </div>
+    <div class="list">${list.map(p => {
+      const s = p.status || 'active';
+      return `<div class="row" data-id="${p.id}"><div class="t"><b>${esc(p.name)}</b><small>${esc(uname(p.unit))}・${esc(p.title)}${p.hireDate ? '・年資 ' + seniority(p.hireDate, s === 'retired' || s === 'left' ? p.statusDate : '') : ''}</small></div><span class="st s-${s}">${STATUS[s].replace(/（.*）/, '')}</span></div>`;
+    }).join('') || '<div class="row"><small>沒有符合的人員</small></div>'}</div>
+    <button class="btn ghost" id="tkbtn">${token ? 'GitHub 權杖設定' : '設定 GitHub 權杖'}</button>
+    <button class="btn ghost" id="reload">重新載入資料</button>`;
+  const on = (id, ev, fn) => { const el = document.getElementById(id); if (el) el.addEventListener(ev, fn); };
+  on('add', 'click', () => renderForm(null));
+  on('setup', 'click', e => { e.preventDefault(); renderSetup(); });
+  on('tkbtn', 'click', () => renderSetup());
+  on('reload', 'click', load);
+  on('fk', 'input', e => { filter.k = e.target.value.trim(); clearTimeout(window._ft); window._ft = setTimeout(() => { renderList(); const el = document.getElementById('fk'); el.focus(); el.setSelectionRange(el.value.length, el.value.length); }, 300); });
+  on('fs', 'change', e => { filter.s = e.target.value; renderList(); });
+  on('fu', 'change', e => { filter.u = e.target.value; renderList(); });
+  app.querySelectorAll('.row[data-id]').forEach(r => r.onclick = () => renderForm(data.people.find(p => p.id === +r.dataset.id)));
+}
+
+// ===== 編輯表單 =====
+function renderForm(p) {
+  const isNew = !p;
+  p = p ? JSON.parse(JSON.stringify(p)) : { id: Math.max(0, ...data.people.map(x => x.id)) + 1, name: '', title: '專任教師', unit: data.units[0].id, color: COLORS[Math.floor(Math.random() * COLORS.length)], edu: [], exp: [], subj: [], cert: [], ext: '', email: '', hireDate: today(), status: 'active', statusDate: '' };
+  editing = p;
+  setBack(true, async () => { if (await confirmBox('放棄這次的修改？')) renderList(); });
+  const groups = [...new Set(data.units.map(u => u.group))];
+  app.innerHTML = `
+    <h2>${isNew ? '新增人員' : '編輯：' + esc(p.name)}</h2>
+    <div class="card">
+      <label>姓名</label><input id="f_name" value="${esc(p.name)}">
+      <div class="two">
+        <div><label>單位</label><select id="f_unit">${groups.map(g => `<optgroup label="${esc(g)}">${data.units.filter(u => u.group === g).map(u => `<option value="${esc(u.id)}"${u.id === p.unit ? ' selected' : ''}>${esc(u.name)}</option>`).join('')}</optgroup>`).join('')}</select></div>
+        <div><label>職稱</label><input id="f_title" value="${esc(p.title)}" list="titles"></div>
+      </div>
+      <datalist id="titles">${['校長','主任','組長','科主任','專任教師','兼任教師','代理教師','董事長','董事','監察人'].map(t => `<option value="${t}">`).join('')}</datalist>
+    </div>
+
+    <div class="card">
+      <label>到職日期</label><input id="f_hire" type="date" value="${esc(p.hireDate)}">
+      <div class="calc" id="calc"></div>
+      <label>狀態</label><select id="f_status">${Object.entries(STATUS).map(([k, v]) => `<option value="${k}"${(p.status || 'active') === k ? ' selected' : ''}>${v}</option>`).join('')}</select>
+      <div id="sdwrap"><label id="sdlabel">日期</label><input id="f_sdate" type="date" value="${esc(p.statusDate)}"></div>
+      <p class="hint" id="shint"></p>
+    </div>
+
+    <div class="card">
+      <label>任教科目（用逗號或頓號分隔）</label><input id="f_subj" value="${esc((p.subj || []).join('、'))}">
+      <label>專業證照（用逗號或頓號分隔）</label><input id="f_cert" value="${esc((p.cert || []).join('、'))}">
+      <label>學歷（一行一筆）</label><textarea id="f_edu">${esc((p.edu || []).join('\n'))}</textarea>
+      <label>經歷（一行一筆，本校年資會自動計算，不用寫）</label><textarea id="f_exp">${esc((p.exp || []).join('\n'))}</textarea>
+    </div>
+
+    <div class="card">
+      <div class="two">
+        <div><label>分機</label><input id="f_ext" inputmode="numeric" value="${esc(p.ext)}"></div>
+        <div><label>頭像顏色</label><select id="f_color">${COLORS.map(c => `<option value="${c}" style="background:${c};color:#fff"${c === p.color ? ' selected' : ''}>${c}</option>`).join('')}</select></div>
+      </div>
+      <label>信箱</label><input id="f_email" type="email" value="${esc(p.email)}">
+    </div>
+
+    <div id="fmsg"></div>
+    <button class="btn" id="fsave">${token ? '儲存到 GitHub' : '儲存（需先設定權杖）'}</button>
+    <button class="btn ghost" id="fcancel">取消</button>
+    ${isNew ? '' : '<button class="btn danger" id="fdel">刪除這筆資料</button><p class="hint" style="text-align:center">一般離職請改狀態為「離職」，資料會保留但不再顯示。刪除則是永久移除。</p>'}`;
+
+  const $ = id => document.getElementById(id);
+  const update = () => {
+    const s = $('f_status').value, sd = $('f_sdate').value;
+    $('sdwrap').style.display = s === 'active' ? 'none' : '';
+    $('sdlabel').textContent = STATUS_DATE[s] || '日期';
+    const end = (s === 'retired' || s === 'left') && sd ? sd : '';
+    const sen = seniority($('f_hire').value, end);
+    $('calc').textContent = sen ? (end ? '總服務年資：' : '目前本校年資：') + sen : '';
+    $('shint').textContent = { active: '', rehired: '簡歷冊會放在「兼任教師（退休返聘）」區，不會出現在原單位的在職名單。', retired: '簡歷冊會放在「榮退教師」區，年資算到退休日，並隱藏聯絡方式。', left: '離職人員不會在簡歷冊上顯示，資料仍保留在這裡。' }[s];
+  };
+  ['f_hire', 'f_status', 'f_sdate'].forEach(id => $(id).addEventListener('input', update));
+  $('f_status').addEventListener('change', () => {
+    const s = $('f_status').value;
+    if (s === 'rehired' && /專任|代理/.test($('f_title').value)) $('f_title').value = '兼任教師';
+    if (s !== 'active' && !$('f_sdate').value) $('f_sdate').value = today();
+    update();
+  });
+  update();
+
+  $('fcancel').onclick = () => renderList();
+  if ($('fdel')) $('fdel').onclick = async () => {
+    if (!await confirmBox(`確定要永久刪除「${p.name}」？此動作無法復原。`)) return;
+    const old = data.people;
+    data.people = data.people.filter(x => x.id !== p.id);
+    try { $('fdel').disabled = true; if (await save(`刪除：${p.name}`)) renderList(`<div class="msg ok">已刪除「${esc(p.name)}」。簡歷冊約 1 分鐘後更新。</div>`); }
+    catch (e) { data.people = old; $('fdel').disabled = false; $('fmsg').innerHTML = `<div class="msg err">${esc(e.message)}</div>`; }
+  };
+  $('fsave').onclick = async () => {
+    const name = $('f_name').value.trim();
+    if (!name) { $('fmsg').innerHTML = '<div class="msg err">請填寫姓名</div>'; return; }
+    const s = $('f_status').value;
+    if (s !== 'active' && !$('f_sdate').value) { $('fmsg').innerHTML = `<div class="msg err">請填寫${STATUS_DATE[s]}</div>`; return; }
+    Object.assign(p, {
+      name, unit: $('f_unit').value, title: $('f_title').value.trim(), hireDate: $('f_hire').value,
+      status: s, statusDate: s === 'active' ? '' : $('f_sdate').value,
+      subj: split($('f_subj').value), cert: split($('f_cert').value), edu: lines($('f_edu').value), exp: lines($('f_exp').value),
+      ext: $('f_ext').value.trim(), email: $('f_email').value.trim(), color: $('f_color').value
+    });
+    const old = data.people;
+    data.people = isNew ? [...old, p] : old.map(x => x.id === p.id ? p : x);
+    $('fsave').disabled = true; $('fsave').textContent = '儲存中…';
+    try {
+      if (await save(`${isNew ? '新增' : '更新'}：${name}（${STATUS[s]}）`)) {
+        if (tg && tg.HapticFeedback) tg.HapticFeedback.notificationOccurred('success');
+        renderList(`<div class="msg ok">已儲存「${esc(name)}」。簡歷冊約 1 分鐘後更新。</div>`);
+      } else data.people = old;
+    } catch (e) {
+      data.people = old; $('fsave').disabled = false; $('fsave').textContent = '儲存到 GitHub';
+      $('fmsg').innerHTML = `<div class="msg err">${esc(e.message)}</div>`;
+    }
+  };
+}
+
+token ? load() : renderSetup();
+}
+</script>
+</body>
+</html>
