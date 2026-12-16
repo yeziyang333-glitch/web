@@ -2033,11 +2033,11 @@
    "cert": [
     "保母人員丙級"
    ],
-   "ext": 285,
+   "ext": "285",
    "email": "t085@example.edu.tw",
    "hireDate": "1999-12-01",
-   "status": "active",
-   "statusDate": ""
+   "status": "retired",
+   "statusDate": "2026-12-17"
   },
   {
    "id": 86,
