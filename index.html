@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>我的第一個 Mini App</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    body {
+      font-family: -apple-system, system-ui, sans-serif;
+      background: var(--tg-theme-bg-color, #ffffff);
+      color: var(--tg-theme-text-color, #000000);
+      text-align: center;
+      padding: 40px 20px;
+    }
+    button {
+      background: var(--tg-theme-button-color, #2481cc);
+      color: var(--tg-theme-button-text-color, #ffffff);
+      border: none;
+      border-radius: 10px;
+      padding: 14px 28px;
+      font-size: 18px;
+    }
+    #count { font-size: 48px; margin: 24px 0; }
+  </style>
+</head>
+<body>
+  <h2 id="hello">哈囉！</h2>
+  <div id="count">0</div>
+  <button id="btn">點我 +1</button>
+
+  <script>
+    const tg = window.Telegram.WebApp;
+    tg.ready();
+    tg.expand();
+
+    // 讀取開啟這個 Mini App 的 Telegram 使用者名稱
+    const user = tg.initDataUnsafe && tg.initDataUnsafe.user;
+    if (user) {
+      document.getElementById('hello').textContent = '哈囉，' + user.first_name + '！';
+    }
+
+    let count = 0;
+    document.getElementById('btn').addEventListener('click', () => {
+      count++;
+      document.getElementById('count').textContent = count;
+      // 手機上會輕微震動
+      if (tg.HapticFeedback) tg.HapticFeedback.impactOccurred('light');
+    });
+  </script>
+</body>
+</html>
